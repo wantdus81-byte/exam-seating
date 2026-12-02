@@ -1,0 +1,274 @@
+﻿<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시험 좌석배치표</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#edf2f8;color:#14233e;font:16px/1.5 "Malgun Gothic",system-ui,sans-serif}
+header{background:#132743;color:white;padding:26px max(20px,calc((100vw - 1200px)/2))}
+h1,h2,p{margin:0} h1{font-size:28px} header p{color:#c9d8e9;margin-top:4px}
+main{max-width:1240px;margin:24px auto;padding:0 20px;display:grid;grid-template-columns:340px minmax(0,1fr);gap:22px;align-items:start}
+.panel,.preview{background:white;border:1px solid #d8e2ef;border-radius:16px;padding:22px;box-shadow:0 8px 24px #172b4710}
+h2{font-size:19px;margin-bottom:15px}.field{display:block;margin-bottom:13px;font-size:14px;font-weight:700}
+input,textarea{display:block;width:100%;font:inherit;color:inherit;background:#f7f9fc;border:1px solid #afbed0;border-radius:8px;padding:9px 10px;margin-top:5px}
+textarea{resize:vertical;min-height:140px}.pair{display:grid;grid-template-columns:1.4fr 1fr;gap:10px}
+small{display:block;font-weight:400;color:#4d607a;margin-top:5px}
+button{border:0;border-radius:8px;background:#1756cf;color:white;font:inherit;font-weight:700;width:100%;padding:11px;cursor:pointer}
+button:disabled{background:#dce5f1;color:#536680;cursor:default}
+:focus-visible{outline:3px solid #2685f4;outline-offset:2px}
+.preview{padding:0;overflow:hidden}.top{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;padding:16px 20px;border-bottom:1px solid #d8e2ef}
+.top h2{margin:0}.top span{font-size:14px;color:#4d607a}
+.sheet{padding:28px 18px 20px}.heading{text-align:center;font-size:clamp(20px,3vw,30px);overflow-wrap:anywhere}
+.meta{text-align:center;color:#445971;margin:5px 0 24px;overflow-wrap:anywhere}
+#seats{display:grid;grid-template-columns:repeat(var(--columns, 5),minmax(0,1fr));gap:6px;align-items:end}
+.column{display:grid;grid-auto-rows:64px;gap:6px}.column .seat{overflow:auto}.orientation{display:flex;justify-content:space-between;color:#445971;font-size:14px;font-weight:700;margin-bottom:8px}
+.legend{color:#445971;font-size:14px;margin-top:10px;text-align:center}.swatch{display:inline-block;width:14px;height:14px;background:#e4dcf6;border:1px solid #a68bc3;border-radius:3px;vertical-align:-2px;margin-right:5px}
+.seat{min-width:0;min-height:52px;border:1px solid #a9bbd1;border-radius:6px;background:#f4f8fd;text-align:center;padding:5px 2px;overflow-wrap:anywhere;font-size:clamp(11px,1.5vw,15px)}
+.seat.exam{background:#f0e8fa;border-color:#ad98c5}.seat small{display:inline;font-size:.72em;color:#594570;white-space:nowrap}.seat span{display:block;color:#516782;font-size:.86em}.empty{background:white;color:#657790;border-style:dashed;display:grid;place-items:center}
+.desk{margin:18px auto 0;width:34%;min-width:90px;text-align:center;padding:6px;background:#e0ebfc;border:1px solid #a9bbd1;border-radius:6px;font-weight:700}
+#message{font-size:14px;color:#9c2921;margin:0 0 10px;white-space:pre-line}#message:empty{display:none}
+@media(max-width:800px){main{grid-template-columns:1fr}.sheet{padding-inline:10px}}
+</style>
+<header><h1>시험 좌석배치표</h1><p>명단을 붙여넣고 시험실 좌석표를 만드세요.</p></header>
+<main>
+<form class="panel" id="settings">
+<h2>시험 정보와 명단</h2>
+<label class="field">과목명<input id="subject" maxlength="100" placeholder="예: 인공지능기초"></label>
+<div class="pair">
+<label class="field">시험 날짜<input id="date" type="date"></label>
+<label class="field">교시<input id="period" type="number" min="1" max="99" placeholder="예: 2"></label>
+</div>
+<label class="field">좌석 배치<input id="layout" value="6, 7, 6, 7, 6" aria-describedby="layout-hint"><small id="layout-hint">복도(왼쪽)에서 창가(오른쪽) 순으로 각 세로 열의 좌석 수를 입력하세요. 예: 6, 7, 6, 7, 6</small></label>
+<label class="field">시험 응시 학생 명단<textarea id="exam" spellcheck="false" placeholder="21101 김가람&#10;21102 이나래"></textarea><small>엑셀·구글 시트에서 학번과 이름 두 열을 붙여넣으세요.</small></label>
+<label class="field">자습 학생 명단<textarea id="study" spellcheck="false" placeholder="21103 박다온&#10;21104 최하늘"></textarea><small>직접 입력할 때는 한 줄에 학번과 이름을 적으세요.</small></label>
+<p id="message" role="status"></p>
+<button id="download" type="submit">A4 가로 PDF 다운로드</button>
+</form>
+<section class="preview" aria-labelledby="preview-title">
+<div class="top"><h2 id="preview-title">미리보기</h2><span id="count" aria-live="polite"></span></div>
+<div class="sheet"><h2 class="heading" id="heading">시험 좌석배치표</h2><p class="meta" id="meta"></p><div class="orientation"><span>복도</span><span>창문</span></div><div id="seats"></div><div class="desk">교탁</div><p class="legend"><span class="swatch"></span>시험 응시 좌석</p></div>
+</section>
+</main>
+<script>
+const fields = Object.fromEntries(['settings','subject','date','period','layout','exam','study','message','download','count','heading','meta','seats'].map(id => [id, document.getElementById(id)]));
+
+const examLabel = '(시험응시자)';
+
+function parseLayout(value) {
+  const input = value.trim();
+  if (!/^\d+(?:[\s,]+\d+)*$/.test(input)) return null;
+  const rows = (/^[1-9]{3,}$/.test(input) ? [...input] : input.split(/[\s,]+/)).map(Number);
+  return rows.length <= 16 && rows.every(n => n >= 1 && n <= 16) ? rows : null;
+}
+
+function parseRoster(value, group, ids) {
+  const students = [];
+  const errors = [];
+  value.split(/\r?\n/).forEach((line, index) => {
+    const input = line.trim();
+    if (!input || /^학번[\s,]+(?:학생명|이름|성명)$/.test(input)) return;
+    const match = input.match(/^(\d+)[\s,]+(.+)$/);
+    if (!match) {
+      errors.push(group + ' 명단 ' + (index + 1) + '번째 줄의 학번과 이름을 확인하세요.');
+      return;
+    }
+    const [, id, name] = match;
+    if (ids.has(id)) {
+      errors.push(group + ' 명단 ' + (index + 1) + '번째 줄의 학번 ' + id + '이 반복됩니다.');
+      return;
+    }
+    ids.add(id);
+    students.push({id, name: name.trim(), exam: group === '시험 응시'});
+  });
+  return {students, errors};
+}
+
+function assignSeats(columns, exam, study) {
+  const seats = columns.map(count => Array(count).fill(null));
+  const positions = [];
+  for (let col = 0; col < columns.length; col++) {
+    for (let row = columns[col] - 1; row >= 0; row--) positions.push({col, row});
+  }
+  const windowFirst = [...positions].sort((a, b) => b.col - a.col || b.row - a.row);
+  exam.slice(0, positions.length).forEach((student, index) => {
+    const {col, row} = windowFirst[index];
+    seats[col][row] = student;
+  });
+  const available = positions.filter(({col, row}) => !seats[col][row]);
+  study.slice(0, available.length).forEach((student, index) => {
+    const {col, row} = available[index];
+    seats[col][row] = student;
+  });
+  return seats;
+}
+
+function render() {
+  const columns = parseLayout(fields.layout.value);
+  const ids = new Set();
+  const exam = parseRoster(fields.exam.value, '시험 응시', ids);
+  const study = parseRoster(fields.study.value, '자습', ids);
+  const errors = [...exam.errors, ...study.errors];
+  const capacity = columns?.reduce((sum, n) => sum + n, 0) ?? 0;
+  const total = exam.students.length + study.students.length;
+  if (!columns) errors.unshift('좌석 배치는 최대 16열, 한 열에 1~16석으로 입력하세요.');
+  if (columns && total > capacity) errors.unshift('좌석이 ' + (total - capacity) + '석 부족합니다. 배치를 늘려 주세요.');
+  const title = [fields.subject.value.trim(), '시험 좌석배치표'].filter(Boolean).join(' ');
+  const metadata = [fields.date.value ? fields.date.value.replace(/-/g, '.') : '', fields.period.value ? fields.period.value + '교시' : ''].filter(Boolean).join('  ·  ');
+  fields.heading.textContent = title;
+  fields.meta.textContent = metadata || '시험 날짜와 교시를 입력하세요.';
+  fields.count.textContent = columns ? '시험 ' + exam.students.length + '명 · 자습 ' + study.students.length + '명 / ' + capacity + '석' : '배치 확인 필요';
+  fields.message.textContent = errors.slice(0, 4).join('\n');
+  fields.download.disabled = !!errors.length;
+  fields.seats.replaceChildren();
+  const seats = columns ? assignSeats(columns, exam.students, study.students) : [];
+  if (columns) fields.seats.style.setProperty('--columns', columns.length);
+  for (const column of seats) {
+    const group = document.createElement('div');
+    group.className = 'column';
+    for (const student of column) {
+      const seat = document.createElement('div');
+      seat.className = student ? (student.exam ? 'seat exam' : 'seat') : 'seat empty';
+      if (student) {
+        const id = document.createElement('span');
+        id.textContent = student.id;
+        const name = document.createElement('strong');
+        name.textContent = student.name;
+        seat.append(id, name);
+        if (student.exam) {
+          const label = document.createElement('small');
+          label.textContent = examLabel;
+          seat.append(document.createTextNode(' '), label);
+        }
+      } else seat.textContent = '빈자리';
+      group.append(seat);
+    }
+    fields.seats.append(group);
+  }
+  return {seats, errors, title, metadata};
+}
+
+function createPage({seats, title, metadata}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 3508;
+  canvas.height = 2480;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(4, 4);
+  ctx.fillStyle = 'white';
+  const pageWidth = canvas.width / 4;
+  const pageHeight = canvas.height / 4;
+  const center = pageWidth / 2;
+  const margin = 36;
+  const gridWidth = pageWidth - margin * 2;
+  ctx.fillRect(0, 0, pageWidth, pageHeight);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  function drawText(value, x, y, size, maxWidth, weight = 400, color = '#14233e') {
+    ctx.font = weight + ' ' + size + 'px "Malgun Gothic", system-ui, sans-serif';
+    const measured = ctx.measureText(value).width;
+    if (measured > maxWidth) ctx.font = weight + ' ' + (size * maxWidth / measured) + 'px "Malgun Gothic", system-ui, sans-serif';
+    ctx.fillStyle = color;
+    ctx.fillText(value, x, y);
+  }
+  function drawStudentName(student, x, y, size, maxWidth) {
+    if (!student.exam) {
+      drawText(student.name, x, y, size, maxWidth, 700);
+      return;
+    }
+    const label = ' ' + examLabel;
+    const font = '"Malgun Gothic", system-ui, sans-serif';
+    ctx.font = '700 ' + size + 'px ' + font;
+    const nameWidth = ctx.measureText(student.name).width;
+    ctx.font = '400 ' + size * .72 + 'px ' + font;
+    const labelWidth = ctx.measureText(label).width;
+    const scale = Math.min(1, maxWidth / (nameWidth + labelWidth));
+    drawText(student.name, x - labelWidth * scale / 2, y, size * scale, maxWidth, 700);
+    drawText(label, x + nameWidth * scale / 2, y, size * .72 * scale, maxWidth, 400, '#594570');
+  }
+  drawText(title, center, 38, 29, gridWidth, 700);
+  drawText(metadata, center, 69, 16, gridWidth);
+  drawText('복도', margin + 23, 95, 13, 60, 700);
+  drawText('창문', pageWidth - margin - 23, 95, 13, 60, 700);
+  const gap = 4;
+  const maxRows = Math.max(...seats.map(column => column.length));
+  const width = (gridWidth - (seats.length - 1) * gap) / seats.length;
+  const height = Math.min(78, (396 - (maxRows - 1) * gap) / maxRows);
+  const bottom = 111 + maxRows * (height + gap) - gap;
+  seats.forEach((column, col) => {
+    const x = margin + col * (width + gap);
+    column.forEach((student, row) => {
+      const y = bottom - (column.length - row) * (height + gap) + gap;
+      if (student?.exam) {
+        ctx.fillStyle = '#f0e8fa';
+        ctx.fillRect(x, y, width, height);
+      }
+      ctx.strokeStyle = student?.exam ? '#ad98c5' : '#8191a5';
+      ctx.strokeRect(x, y, width, height);
+      if (student) {
+        drawText(student.id, x + width / 2, y + height * .26, Math.min(12, height * .36), width - 5);
+        drawStudentName(student, x + width / 2, y + height * .71, Math.min(16, height * .42), width - 5);
+      } else drawText('빈자리', x + width / 2, y + height / 2, 11, width - 5, 400, '#56647a');
+    });
+  });
+  const deskY = bottom + 18;
+  ctx.strokeStyle = '#8191a5';
+  ctx.strokeRect(center - 90, deskY, 180, 34);
+  drawText('교탁', center, deskY + 17, 16, 170, 700);
+  ctx.fillStyle = '#f0e8fa';
+  ctx.fillRect(center - 58, deskY + 46, 14, 14);
+  drawText('시험 응시 좌석', center + 11, deskY + 53, 12, 100);
+  return canvas;
+}
+
+function createPdf(canvas) {
+  const image = Uint8Array.from(atob(canvas.toDataURL('image/jpeg', .94).split(',')[1]), char => char.charCodeAt(0));
+  const encoder = new TextEncoder();
+  const chunks = [];
+  const offsets = [0];
+  let position = 0;
+  function append(value) {
+    const bytes = typeof value === 'string' ? encoder.encode(value) : value;
+    chunks.push(bytes);
+    position += bytes.length;
+  }
+  function object(content, stream) {
+    offsets.push(position);
+    append(offsets.length - 1 + ' 0 obj\n' + content);
+    if (stream) {
+      append('\nstream\n');
+      append(stream);
+      append('\nendstream');
+    }
+    append('\nendobj\n');
+  }
+  append('%PDF-1.4\n');
+  object('<< /Type /Catalog /Pages 2 0 R >>');
+  object('<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  object('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 841.89 595.28] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
+  object('<< /Type /XObject /Subtype /Image /Width ' + canvas.width + ' /Height ' + canvas.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + image.length + ' >>', image);
+  const commands = 'q\n841.89 0 0 595.28 0 0 cm\n/Im0 Do\nQ';
+  object('<< /Length ' + commands.length + ' >>', commands);
+  const xref = position;
+  append('xref\n0 ' + offsets.length + '\n0000000000 65535 f \n');
+  offsets.slice(1).forEach(offset => append(String(offset).padStart(10, '0') + ' 00000 n \n'));
+  append('trailer\n<< /Size ' + offsets.length + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+  return new Blob(chunks, {type:'application/pdf'});
+}
+
+fields.settings.addEventListener('input', render);
+fields.settings.addEventListener('submit', event => {
+  event.preventDefault();
+  const state = render();
+  if (state.errors.length) return;
+  const url = URL.createObjectURL(createPdf(createPage(state)));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = [fields.date.value, fields.subject.value.trim(), fields.period.value && fields.period.value + '교시', '시험_좌석배치표'].filter(Boolean).join('_').replace(/[<>:"/\\|?*]/g, '_') + '.pdf';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+});
+render();
+</script>
+</html>
