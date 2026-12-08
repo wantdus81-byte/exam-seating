@@ -21,12 +21,12 @@ button:disabled{background:#dce5f1;color:#536680;cursor:default}
 .top h2{margin:0}.top span{font-size:14px;color:#4d607a}
 .sheet{padding:28px 18px 20px}.heading{text-align:center;font-size:clamp(20px,3vw,30px);overflow-wrap:anywhere}
 .meta{text-align:center;color:#445971;margin:5px 0 24px;overflow-wrap:anywhere}
-#seats{display:grid;grid-template-columns:repeat(var(--columns, 5),minmax(0,1fr));gap:6px;align-items:end}
+#seats{display:grid;grid-template-columns:repeat(var(--columns, 5),minmax(0,1fr));gap:6px;align-items:start}
 .column{display:grid;grid-auto-rows:64px;gap:6px}.column .seat{overflow:auto}.orientation{display:flex;justify-content:space-between;color:#445971;font-size:14px;font-weight:700;margin-bottom:8px}
 .legend{color:#445971;font-size:14px;margin-top:10px;text-align:center}.swatch{display:inline-block;width:14px;height:14px;background:#e4dcf6;border:1px solid #a68bc3;border-radius:3px;vertical-align:-2px;margin-right:5px}
 .seat{min-width:0;min-height:52px;border:1px solid #a9bbd1;border-radius:6px;background:#f4f8fd;text-align:center;padding:5px 2px;overflow-wrap:anywhere;font-size:clamp(11px,1.5vw,15px)}
 .seat.exam{background:#f0e8fa;border-color:#ad98c5}.seat small{display:inline;font-size:.72em;color:#594570;white-space:nowrap}.seat span{display:block;color:#516782;font-size:.86em}.empty{background:white;color:#657790;border-style:dashed;display:grid;place-items:center}
-.desk{margin:18px auto 0;width:34%;min-width:90px;text-align:center;padding:6px;background:#e0ebfc;border:1px solid #a9bbd1;border-radius:6px;font-weight:700}
+.desk{margin:0 auto 12px;width:34%;min-width:90px;text-align:center;padding:6px;background:#e0ebfc;border:1px solid #a9bbd1;border-radius:6px;font-weight:700}
 #message{font-size:14px;color:#9c2921;margin:0 0 10px;white-space:pre-line}#message:empty{display:none}
 @media(max-width:800px){main{grid-template-columns:1fr}.sheet{padding-inline:10px}}
 </style>
@@ -39,7 +39,7 @@ button:disabled{background:#dce5f1;color:#536680;cursor:default}
 <label class="field">시험 날짜<input id="date" type="date"></label>
 <label class="field">교시<input id="period" type="number" min="1" max="99" placeholder="예: 2"></label>
 </div>
-<label class="field">좌석 배치<input id="layout" value="6, 7, 6, 7, 6" aria-describedby="layout-hint"><small id="layout-hint">복도(왼쪽)에서 창가(오른쪽) 순으로 각 세로 열의 좌석 수를 입력하세요. 예: 6, 7, 6, 7, 6</small></label>
+<label class="field">좌석 배치<input id="layout" value="6, 7, 6, 7, 6" aria-describedby="layout-hint"><small id="layout-hint">창가(왼쪽)에서 복도(오른쪽) 순으로 각 세로 열의 좌석 수를 입력하세요. 예: 6, 7, 6, 7, 6</small></label>
 <label class="field">시험 응시 학생 명단<textarea id="exam" spellcheck="false" placeholder="21101 김가람&#10;21102 이나래"></textarea><small>엑셀·구글 시트에서 학번과 이름 두 열을 붙여넣으세요.</small></label>
 <label class="field">자습 학생 명단<textarea id="study" spellcheck="false" placeholder="21103 박다온&#10;21104 최하늘"></textarea><small>직접 입력할 때는 한 줄에 학번과 이름을 적으세요.</small></label>
 <p id="message" role="status"></p>
@@ -47,7 +47,7 @@ button:disabled{background:#dce5f1;color:#536680;cursor:default}
 </form>
 <section class="preview" aria-labelledby="preview-title">
 <div class="top"><h2 id="preview-title">미리보기</h2><span id="count" aria-live="polite"></span></div>
-<div class="sheet"><h2 class="heading" id="heading">시험 좌석배치표</h2><p class="meta" id="meta"></p><div class="orientation"><span>복도</span><span>창문</span></div><div id="seats"></div><div class="desk">교탁</div><p class="legend"><span class="swatch"></span>시험 응시 좌석</p></div>
+<div class="sheet"><h2 class="heading" id="heading">시험 좌석배치표</h2><p class="meta" id="meta"></p><div class="desk">교탁</div><div class="orientation"><span>창문</span><span>복도</span></div><div id="seats"></div><p class="legend"><span class="swatch"></span>시험 응시 좌석</p></div>
 </section>
 </main>
 <script>
@@ -86,20 +86,20 @@ function parseRoster(value, group, ids) {
 
 function assignSeats(columns, exam, study) {
   const seats = columns.map(count => Array(count).fill(null));
-  const positions = [];
-  for (let col = 0; col < columns.length; col++) {
-    for (let row = columns[col] - 1; row >= 0; row--) positions.push({col, row});
+  const positions = columns.flatMap((count, col) =>
+    Array.from({length: count}, (_, row) => ({col, row})));
+  const separation = exam.length && study.length ? 1 : 0;
+  if (exam.length + separation + study.length > positions.length) return null;
+
+  function placeStudents(students, start) {
+    students.forEach((student, index) => {
+      const {col, row} = positions[start + index];
+      seats[col][row] = student;
+    });
   }
-  const windowFirst = [...positions].sort((a, b) => b.col - a.col || b.row - a.row);
-  exam.slice(0, positions.length).forEach((student, index) => {
-    const {col, row} = windowFirst[index];
-    seats[col][row] = student;
-  });
-  const available = positions.filter(({col, row}) => !seats[col][row]);
-  study.slice(0, available.length).forEach((student, index) => {
-    const {col, row} = available[index];
-    seats[col][row] = student;
-  });
+
+  placeStudents(exam, 0);
+  placeStudents(study, exam.length + separation);
   return seats;
 }
 
@@ -118,12 +118,15 @@ function render() {
   fields.heading.textContent = title;
   fields.meta.textContent = metadata || '시험 날짜와 교시를 입력하세요.';
   fields.count.textContent = columns ? '시험 ' + exam.students.length + '명 · 자습 ' + study.students.length + '명 / ' + capacity + '석' : '배치 확인 필요';
+  const seats = columns && assignSeats(columns, exam.students, study.students);
+  if (columns && total <= capacity && !seats) {
+    errors.unshift('시험응시자와 자습생 사이에 빈자리 1석이 필요합니다. 좌석 배치를 1석 이상 늘려 주세요.');
+  }
   fields.message.textContent = errors.slice(0, 4).join('\n');
   fields.download.disabled = !!errors.length;
   fields.seats.replaceChildren();
-  const seats = columns ? assignSeats(columns, exam.students, study.students) : [];
   if (columns) fields.seats.style.setProperty('--columns', columns.length);
-  for (const column of seats) {
+  for (const column of seats || []) {
     const group = document.createElement('div');
     group.className = 'column';
     for (const student of column) {
@@ -187,17 +190,24 @@ function createPage({seats, title, metadata}) {
   }
   drawText(title, center, 38, 29, gridWidth, 700);
   drawText(metadata, center, 69, 16, gridWidth);
-  drawText('복도', margin + 23, 95, 13, 60, 700);
-  drawText('창문', pageWidth - margin - 23, 95, 13, 60, 700);
+  const deskY = 87;
+  ctx.fillStyle = '#e0ebfc';
+  ctx.fillRect(center - 90, deskY, 180, 34);
+  ctx.strokeStyle = '#8191a5';
+  ctx.strokeRect(center - 90, deskY, 180, 34);
+  drawText('교탁', center, deskY + 17, 16, 170, 700);
+  drawText('창문', margin + 23, 130, 13, 60, 700);
+  drawText('복도', pageWidth - margin - 23, 130, 13, 60, 700);
   const gap = 4;
   const maxRows = Math.max(...seats.map(column => column.length));
   const width = (gridWidth - (seats.length - 1) * gap) / seats.length;
   const height = Math.min(78, (396 - (maxRows - 1) * gap) / maxRows);
-  const bottom = 111 + maxRows * (height + gap) - gap;
+  const gridTop = 144;
+  const bottom = gridTop + maxRows * (height + gap) - gap;
   seats.forEach((column, col) => {
     const x = margin + col * (width + gap);
     column.forEach((student, row) => {
-      const y = bottom - (column.length - row) * (height + gap) + gap;
+      const y = gridTop + row * (height + gap);
       if (student?.exam) {
         ctx.fillStyle = '#f0e8fa';
         ctx.fillRect(x, y, width, height);
@@ -210,13 +220,9 @@ function createPage({seats, title, metadata}) {
       } else drawText('빈자리', x + width / 2, y + height / 2, 11, width - 5, 400, '#56647a');
     });
   });
-  const deskY = bottom + 18;
-  ctx.strokeStyle = '#8191a5';
-  ctx.strokeRect(center - 90, deskY, 180, 34);
-  drawText('교탁', center, deskY + 17, 16, 170, 700);
   ctx.fillStyle = '#f0e8fa';
-  ctx.fillRect(center - 58, deskY + 46, 14, 14);
-  drawText('시험 응시 좌석', center + 11, deskY + 53, 12, 100);
+  ctx.fillRect(center - 58, bottom + 16, 14, 14);
+  drawText('시험 응시 좌석', center + 11, bottom + 23, 12, 100);
   return canvas;
 }
 
